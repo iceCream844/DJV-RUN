@@ -54,7 +54,7 @@ footer { color: #64748b; text-align: center; font-size: .82rem; margin-top: 44px
 
 .member-page { min-height: 100vh; padding: 28px 18px 54px; color: #102033; background: radial-gradient(circle at 10% -5%, #fff3e8 0, transparent 28rem), #f7f9fc; }
 .member-shell { width: min(100%, 980px); margin: 0 auto; }
-.member-header { display: flex; align-items: center; gap: 12px; margin: 0 0 68px; color: #102033; font-size: 1.15rem; font-weight: 850; letter-spacing: -.03em; }
+.member-header { display: flex; align-items: center; gap: 12px; margin: 0 0 24px; color: #102033; font-size: 1.15rem; font-weight: 850; letter-spacing: -.03em; }
 .member-logo { width: 44px; height: 44px; border-radius: 14px; font-size: .78rem; }
 .member-greeting { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; margin-bottom: 28px; }
 .member-greeting h1, .member-card h2 { color: #102033; }
@@ -110,7 +110,7 @@ footer { color: #64748b; text-align: center; font-size: .82rem; margin-top: 44px
   .form-row { grid-template-columns: 1fr; gap: 0; }
   .participant-list li { display: grid; gap: 3px; }
   .member-page { padding: 20px 14px 42px; }
-  .member-header { margin-bottom: 42px; }
+  .member-header { margin-bottom: 24px; }
   .member-greeting { align-items: flex-start; }
   .member-greeting h1 { font-size: 2.25rem; }
   .member-card { padding: 22px; }

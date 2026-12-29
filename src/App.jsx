@@ -98,7 +98,7 @@ function EventParticipants({ refreshToken, onChanged }) {
 function MemberApp({ session }) {
   const [email, setEmail] = useState(''); const [entered, setEntered] = useState(false)
   if (!entered) return <main className="member-page"><div className="member-shell"><MemberHeader /><section className="member-card member-access"><p className="member-kicker">DJV RUN CLUB</p><h1>Welcome, runner.</h1><p>Enter your email to open your family member dashboard.</p><form onSubmit={(event) => { event.preventDefault(); setEntered(true) }}><label htmlFor="member-email">Email address</label><input id="member-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required /><button>Open my dashboard</button></form><p className="member-admin-link">Administrator? <a href="/admin">Open admin sign in</a></p></section><MemberFooter /></div></main>
-  return <MemberDashboard email={email} session={session} onBack={() => setEntered(false)} />
+  return <MemberDashboard email={email.trim().toLowerCase()} session={session} onBack={() => setEntered(false)} />
 }
 
 function MemberDashboard({ email, session, onBack }) {
@@ -107,15 +107,21 @@ function MemberDashboard({ email, session, onBack }) {
     let cancelled = false
     async function loadMemberName() {
       const current = await supabase.auth.getSession()
-      if (!current.data.session) { const signedIn = await supabase.auth.signInAnonymously(); if (signedIn.error) return }
-      const result = await supabase.rpc('get_member_profile_by_email', { p_email: email })
-      if (!cancelled && !result.error && result.data?.full_name) setMemberName(result.data.full_name)
+      let activeSession = current.data.session
+      if (!activeSession) { const signedIn = await supabase.auth.signInAnonymously(); if (signedIn.error) return; activeSession = signedIn.data.session }
+      if (!activeSession) return
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const result = await supabase.rpc('get_member_profile_by_email', { p_email: email.trim().toLowerCase() })
+        const profile = Array.isArray(result.data) ? result.data[0] : result.data
+        if (!cancelled && !result.error && profile?.full_name) { setMemberName(profile.full_name.trim()); return }
+        if (attempt === 0) await new Promise((resolve) => window.setTimeout(resolve, 250))
+      }
     }
     loadMemberName()
     return () => { cancelled = true }
   }, [email, session])
-  const displayName = memberName || email.split('@')[0]
-  return <main className="member-page"><div className="member-shell"><MemberHeader /><div className="member-greeting"><div><p className="member-kicker">YOUR RUNNING OVERVIEW</p><h1>Good evening, {displayName}</h1></div><span className="member-badge">Member</span></div><div className="member-stat-grid"><MemberStat label="Average pace" value="—" detail="min/km" /><MemberStat label="This month" value="—" detail="Participations" /><MemberStat label="Total runs" value="—" detail="Since joining" /><MemberStat label="Total distance" value="—" detail="Kilometres" /></div><MemberActivityUpload email={email} session={session} /><NextEventCard email={email} session={session} /><section className="member-card"><div className="section-heading"><h2>DJV Leaderboard</h2></div><p className="muted">Leaderboard results will appear after running activity is recorded.</p><div className="empty-leaderboard">No activity records yet.</div></section><button className="member-signout" onClick={onBack}>Use another email</button><MemberFooter /></div></main>
+  const displayName = memberName || 'Runner'
+  return <main className="member-page"><div className="member-shell"><MemberHeader /><NextEventCard email={email} session={session} /><div className="member-greeting"><div><p className="member-kicker">YOUR RUNNING OVERVIEW</p><h1>Good evening, {displayName}</h1></div><span className="member-badge">Member</span></div><div className="member-stat-grid"><MemberStat label="Average pace" value="—" detail="min/km" /><MemberStat label="This month" value="—" detail="Participations" /><MemberStat label="Total runs" value="—" detail="Since joining" /><MemberStat label="Total distance" value="—" detail="Kilometres" /></div><MemberActivityUpload email={email} session={session} /><section className="member-card"><div className="section-heading"><h2>DJV Leaderboard</h2></div><p className="muted">Leaderboard results will appear after running activity is recorded.</p><div className="empty-leaderboard">No activity records yet.</div></section><button className="member-signout" onClick={onBack}>Use another email</button><MemberFooter /></div></main>
 }
 
 function NextEventCard({ email, session }) {
