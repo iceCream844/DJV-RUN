@@ -118,16 +118,30 @@ function MemberDashboard({ email, session, onBack }) {
   return <main className="member-page"><div className="member-shell"><MemberHeader /><div className="member-greeting"><div><p className="member-kicker">YOUR RUNNING OVERVIEW</p><h1>Good evening, {displayName}</h1></div><span className="member-badge">Member</span></div><div className="member-stat-grid"><MemberStat label="Average pace" value="—" detail="min/km" /><MemberStat label="This month" value="—" detail="Participations" /><MemberStat label="Total runs" value="—" detail="Since joining" /><MemberStat label="Total distance" value="—" detail="Kilometres" /></div><MemberActivityUpload email={email} session={session} /><NextEventCard email={email} session={session} /><section className="member-card"><div className="section-heading"><h2>DJV Leaderboard</h2></div><p className="muted">Leaderboard results will appear after running activity is recorded.</p><div className="empty-leaderboard">No activity records yet.</div></section><button className="member-signout" onClick={onBack}>Use another email</button><MemberFooter /></div></main>
 }
 
-function NextEventCard({ email }) {
-  const [event, setEvent] = useState(null); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false)
-  useEffect(() => { supabase.from('events').select('id,name,venue,event_date,start_time').eq('status', 'UPCOMING').order('event_date', { ascending: true }).order('start_time', { ascending: true }).limit(1).maybeSingle().then(({ data }) => setEvent(data)) }, [])
+function NextEventCard({ email, session }) {
+  const [event, setEvent] = useState(null); const [participants, setParticipants] = useState([]); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    async function loadEvent() {
+      const eventResult = await supabase.from('events').select('id,name,venue,event_date,start_time').eq('status', 'UPCOMING').order('event_date', { ascending: true }).order('start_time', { ascending: true }).limit(1).maybeSingle()
+      if (cancelled || eventResult.error) return
+      setEvent(eventResult.data)
+      if (!eventResult.data) return
+      const current = await supabase.auth.getSession()
+      if (!current.data.session && !session) { const signedIn = await supabase.auth.signInAnonymously(); if (signedIn.error) return }
+      const participantResult = await supabase.rpc('get_event_participant_names', { p_event_id: eventResult.data.id })
+      if (!cancelled && !participantResult.error) setParticipants(participantResult.data || [])
+    }
+    loadEvent()
+    return () => { cancelled = true }
+  }, [session])
   async function register() {
     if (!event) return
     setBusy(true); setMessage('')
     try { const current = await supabase.auth.getSession(); if (!current.data.session) { const signedIn = await supabase.auth.signInAnonymously(); if (signedIn.error) throw signedIn.error }; const result = await supabase.rpc('register_member_for_event', { p_email: email, p_event_id: event.id }); if (result.error) throw result.error; setMessage('You are registered for this run.') }
     catch (error) { setMessage(error.message) } finally { setBusy(false) }
   }
-  return <section className="member-card next-run"><div className="section-heading"><h2>Next DJV Run</h2><span className="member-badge">Upcoming</span></div><h2 className="event-title">{event?.name || 'No upcoming run yet'}</h2>{event ? <p className="muted">{event.event_date} · {event.start_time?.slice(0, 5)} · {event.venue}</p> : <p className="muted">Your next club event will appear here once it is published.</p>}<button className="register-button" onClick={register} disabled={!event || busy}>{busy ? 'Registering…' : '◎ Register for next run'}</button>{message && <p className="upload-message">{message}</p>}</section>
+  return <section className="member-card next-run"><div className="section-heading"><h2>Next DJV Run</h2><span className="member-badge">Upcoming</span></div><h2 className="event-title">{event?.name || 'No upcoming run yet'}</h2>{event ? <p className="muted">{event.event_date} · {event.start_time?.slice(0, 5)} · {event.venue}</p> : <p className="muted">Your next club event will appear here once it is published.</p>}{event && <div className="event-participants"><div className="event-participants-heading"><strong>Who’s joining</strong><span>{participants.length} {participants.length === 1 ? 'runner' : 'runners'}</span></div>{participants.length ? <div className="participant-chips">{participants.map((participant) => <span key={participant.full_name}>{participant.full_name}</span>)}</div> : <p className="muted">No one has registered yet. Be the first to join.</p>}</div>}<button className="register-button" onClick={register} disabled={!event || busy}>{busy ? 'Registering…' : '◎ Register for next run'}</button>{message && <p className="upload-message">{message}</p>}</section>
 }
 
 function MemberActivityUpload({ email, session }) {

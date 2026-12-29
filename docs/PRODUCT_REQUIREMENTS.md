@@ -34,6 +34,7 @@ Fields in the supplied registration form include full name, date of birth, gende
 - Create, edit, cancel and view events.
 - Store event name, description, venue, date, start/end time, expected distance and status.
 - Show the next upcoming event prominently.
+- Members may see the names of registered participants for the current upcoming event; contact details remain administrator-only.
 - Retain past events for activity matching and historical reporting.
 
 ### 3.4 Running activity import
