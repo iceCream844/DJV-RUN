@@ -1,5 +1,8 @@
 import { createWorker } from 'tesseract.js'
 import * as pdfjsLib from 'pdfjs-dist/build/pdf.mjs'
+import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc
 
 export async function recogniseImage(file, onProgress) {
   const worker = await createWorker('eng', 1, { logger: (message) => onProgress?.(message) })
