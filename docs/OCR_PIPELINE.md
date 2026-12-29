@@ -3,7 +3,7 @@
 ## 1. Goal
 Extract registration data and Strava activity information without a dedicated OCR server or mandatory paid AI service.
 
-Processing runs in the administrator's browser. Files and extracted records are persisted to Supabase after processing.
+Registration processing runs in the administrator's browser. Members process and submit their own Strava screenshots in the member page; extracted records are persisted to Supabase after validation.
 
 ## 2. Libraries
 - PDF.js: inspect, extract text and render PDF pages.
