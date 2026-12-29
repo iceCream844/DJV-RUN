@@ -96,13 +96,28 @@ function EventParticipants({ refreshToken, onChanged }) {
 }
 
 function MemberApp({ session }) {
-  const [email, setEmail] = useState(''); const [entered, setEntered] = useState(false)
-  if (!entered) return <main className="member-page"><div className="member-shell"><MemberHeader /><section className="member-card member-access"><p className="member-kicker">DJV RUN CLUB</p><h1>Welcome, runner.</h1><p>Enter your email to open your family member dashboard.</p><form onSubmit={(event) => { event.preventDefault(); setEntered(true) }}><label htmlFor="member-email">Email address</label><input id="member-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required /><button>Open my dashboard</button></form><p className="member-admin-link">Administrator? <a href="/admin">Open admin sign in</a></p></section><MemberFooter /></div></main>
-  return <MemberDashboard email={email.trim().toLowerCase()} session={session} onBack={() => setEntered(false)} />
+  const [email, setEmail] = useState(''); const [entered, setEntered] = useState(false); const [memberName, setMemberName] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false)
+  async function openDashboard(event) {
+    event.preventDefault(); setBusy(true); setMessage('')
+    const normalizedEmail = email.trim().toLowerCase()
+    try {
+      const current = await supabase.auth.getSession()
+      let activeSession = current.data.session
+      if (!activeSession) { const signedIn = await supabase.auth.signInAnonymously(); if (signedIn.error) throw signedIn.error; activeSession = signedIn.data.session }
+      if (!activeSession) throw new Error('Could not start a secure member session.')
+      const result = await supabase.rpc('get_member_profile_by_email', { p_email: normalizedEmail })
+      if (result.error) throw result.error
+      const profile = Array.isArray(result.data) ? result.data[0] : result.data
+      if (!profile?.full_name) throw new Error('This email is not registered as an active DJV Run Club member.')
+      setEmail(normalizedEmail); setMemberName(profile.full_name.trim()); setEntered(true)
+    } catch (error) { setMessage(error.message) } finally { setBusy(false) }
+  }
+  if (!entered) return <main className="member-page"><div className="member-shell"><MemberHeader /><section className="member-card member-access"><p className="member-kicker">DJV RUN CLUB</p><h1>Welcome, runner.</h1><p>Enter the email that the club administrator registered for you.</p><form onSubmit={openDashboard}><label htmlFor="member-email">Email address</label><input id="member-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required /><button disabled={busy}>{busy ? 'Checking…' : 'Open my dashboard'}</button></form>{message && <p className="message">{message}</p>}<p className="member-admin-link">Administrator? <a href="/admin">Open admin sign in</a></p></section><MemberFooter /></div></main>
+  return <MemberDashboard email={email} initialName={memberName} session={session} onBack={() => { setEntered(false); setMemberName(''); setMessage('') }} />
 }
 
-function MemberDashboard({ email, session, onBack }) {
-  const [memberName, setMemberName] = useState('')
+function MemberDashboard({ email, initialName, session, onBack }) {
+  const [memberName, setMemberName] = useState(initialName || '')
   useEffect(() => {
     let cancelled = false
     async function loadMemberName() {
