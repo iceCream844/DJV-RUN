@@ -37,20 +37,36 @@ create table public.audit_log (
   entity_id uuid, action text not null, changed_fields jsonb, created_at timestamptz not null default now()
 );
 
+create table public.admin_users (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+alter table public.admin_users enable row level security;
+create policy "admins can read their own admin record" on public.admin_users for select to authenticated using (user_id = auth.uid());
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = public
+as $$ select exists (select 1 from public.admin_users where user_id = auth.uid()) $$;
+
 alter table public.members enable row level security;
 alter table public.events enable row level security;
 alter table public.running_activities enable row level security;
 alter table public.uploaded_documents enable row level security;
 alter table public.audit_log enable row level security;
 
-create policy "authenticated admins manage members" on public.members for all to authenticated using (true) with check (true);
-create policy "authenticated admins manage events" on public.events for all to authenticated using (true) with check (true);
-create policy "authenticated admins manage activities" on public.running_activities for all to authenticated using (true) with check (true);
-create policy "authenticated admins manage documents" on public.uploaded_documents for all to authenticated using (true) with check (true);
-create policy "authenticated admins read audit log" on public.audit_log for select to authenticated using (true);
-create policy "authenticated admins write audit log" on public.audit_log for insert to authenticated with check (actor_id = auth.uid());
+create policy "admins manage members" on public.members for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy "admins manage events" on public.events for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy "admins manage activities" on public.running_activities for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy "admins manage documents" on public.uploaded_documents for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy "admins read audit log" on public.audit_log for select to authenticated using ((select public.is_admin()));
+create policy "admins write audit log" on public.audit_log for insert to authenticated with check ((select public.is_admin()) and actor_id = auth.uid());
 
 insert into storage.buckets (id, name, public) values ('registration-documents', 'registration-documents', false), ('activity-screenshots', 'activity-screenshots', false) on conflict (id) do nothing;
-create policy "authenticated admins read private club files" on storage.objects for select to authenticated using (bucket_id in ('registration-documents', 'activity-screenshots'));
-create policy "authenticated admins upload private club files" on storage.objects for insert to authenticated with check (bucket_id in ('registration-documents', 'activity-screenshots'));
-create policy "authenticated admins update private club files" on storage.objects for update to authenticated using (bucket_id in ('registration-documents', 'activity-screenshots')) with check (bucket_id in ('registration-documents', 'activity-screenshots'));
+create policy "admins read private club files" on storage.objects for select to authenticated using ((select public.is_admin()) and bucket_id in ('registration-documents', 'activity-screenshots'));
+create policy "admins upload private club files" on storage.objects for insert to authenticated with check ((select public.is_admin()) and bucket_id in ('registration-documents', 'activity-screenshots'));
+create policy "admins update private club files" on storage.objects for update to authenticated using ((select public.is_admin()) and bucket_id in ('registration-documents', 'activity-screenshots')) with check ((select public.is_admin()) and bucket_id in ('registration-documents', 'activity-screenshots'));

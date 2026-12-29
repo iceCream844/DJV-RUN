@@ -46,7 +46,7 @@ See `AGENTS.md` and the `docs/` directory before implementation.
 
 The exact scripts depend on the existing `package.json`. Do not claim a command is available until it has been confirmed.
 
-The first version currently includes the Vite application shell, Supabase Auth sign-in, and the initial database/storage migration. Member, event, OCR and activity workflows are intentionally not yet implemented.
+The first version currently includes the Vite application shell, Supabase Auth sign-in, and the initial database/storage migration. Member, event, OCR and activity workflows are intentionally not yet implemented. After creating the first Supabase Auth user, insert that user's UUID into `public.admin_users` before using the protected data tables.
 
 ## Environment variables
 
