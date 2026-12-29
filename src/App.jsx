@@ -18,19 +18,34 @@ function App() {
 
 function AdminApp({ session }) {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false)
+  const [refreshToken, setRefreshToken] = useState(0); const [dashboard, setDashboard] = useState({ members: null, activities: null, nextEvent: null, error: '' })
+  useEffect(() => {
+    if (!session) return undefined
+    let cancelled = false
+    Promise.all([
+      supabase.from('members').select('id', { count: 'exact', head: true }).eq('status', 'ACTIVE'),
+      supabase.from('running_activities').select('id', { count: 'exact', head: true }),
+      supabase.from('events').select('name,venue,event_date,start_time').eq('status', 'UPCOMING').order('event_date', { ascending: true }).order('start_time', { ascending: true }).limit(1).maybeSingle(),
+    ]).then(([members, activities, nextEvent]) => {
+      if (cancelled) return
+      const error = members.error || activities.error || nextEvent.error
+      setDashboard({ members: members.count, activities: activities.count, nextEvent: nextEvent.data, error: error?.message || '' })
+    })
+    return () => { cancelled = true }
+  }, [session, refreshToken])
   async function signIn(event) { event.preventDefault(); setBusy(true); setMessage(''); const { error } = await supabase.auth.signInWithPassword({ email, password }); setBusy(false); setMessage(error ? error.message : 'Signed in.') }
   async function signOut() { await supabase.auth.signOut() }
   if (!session) return <Shell><section className="card auth-card"><p className="eyebrow">Administrator access</p><h1>Welcome back</h1><p>Sign in with the administrator account configured in Supabase Auth.</p><form onSubmit={signIn}><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label><button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form>{message && <p className="message">{message}</p>}</section></Shell>
-  return <Shell><section className="card hero"><div><p className="eyebrow">Admin dashboard</p><h1>DJV Run Club records</h1><p>Create new members manually. Members upload their own Strava screenshots from the member page.</p></div><button className="secondary" onClick={signOut}>Sign out</button></section><div className="grid"><Metric label="Active members" /><Metric label="Club activities" /><Metric label="Next event" /></div><ManualMemberForm session={session} /></Shell>
+  return <Shell><section className="card hero"><div><p className="eyebrow">Admin dashboard</p><h1>DJV Run Club records</h1><p>Create new members manually. Members upload their own Strava screenshots from the member page.</p></div><button className="secondary" onClick={signOut}>Sign out</button></section><div className="grid"><Metric label="Active members" value={dashboard.members ?? '…'} detail="Current active members" /><Metric label="Club activities" value={dashboard.activities ?? '…'} detail="Saved running records" /><Metric label="Next event" value={dashboard.nextEvent ? dashboard.nextEvent.name : 'None'} detail={dashboard.nextEvent ? `${dashboard.nextEvent.event_date} · ${dashboard.nextEvent.venue}` : 'No upcoming event'} /></div>{dashboard.error && <p className="message">Dashboard data error: {dashboard.error}</p>}<ManualMemberForm session={session} onCreated={() => setRefreshToken((value) => value + 1)} /></Shell>
 }
 
-function ManualMemberForm({ session }) {
+function ManualMemberForm({ session, onCreated }) {
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [stravaName, setStravaName] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false)
   async function createMember(event) {
     event.preventDefault(); setBusy(true); setMessage('')
     const result = await supabase.from('members').insert({ full_name: name.trim(), email: email.trim().toLowerCase(), strava_athlete_name: stravaName.trim() || name.trim() }).select('id').single()
     if (result.error) setMessage(result.error.message)
-    else { setMessage('Member created successfully.'); setName(''); setEmail(''); setStravaName('') }
+    else { setMessage('Member created successfully.'); setName(''); setEmail(''); setStravaName(''); onCreated() }
     setBusy(false)
   }
   return <section className="card import-card"><p className="eyebrow">New member</p><h2>Create member manually</h2><p>Enter the member details directly. No registration PDF is required.</p><form onSubmit={createMember}><label>Full name<input value={name} onChange={(event) => setName(event.target.value)} required /></label><label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Strava name <span className="small-note">optional</span><input value={stravaName} onChange={(event) => setStravaName(event.target.value)} placeholder="If different from full name" /></label><button disabled={busy}>{busy ? 'Creating…' : 'Create member'}</button></form>{message && <p className="message">{message}</p>}<p className="small-note">Signed in as {session.user.email}. Activity records are submitted by members; use Supabase tools for direct corrections.</p></section>
@@ -68,6 +83,6 @@ function MemberHeader() { return <header className="member-header"><div classNam
 function MemberFooter() { return <p className="member-footer">Your club progress, in one place.</p> }
 function MemberStat({ label, value, detail }) { return <div className="member-stat"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div> }
 function Shell({ children }) { return <main className="page admin-page"><div className="brand"><span className="brand-mark">DJV</span><span>Run Club</span></div>{children}<footer>Admin-operated running club management · <a href="/">Member page</a></footer></main> }
-function Metric({ label }) { return <div className="metric"><span>{label}</span><strong>—</strong><small>Connect the first database records to populate this.</small></div> }
+function Metric({ label, value, detail }) { return <div className="metric"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div> }
 function SetupNotice() { return <section className="card"><p className="eyebrow">First setup</p><h1>Connect Supabase to start</h1><p>Copy <code>.env.example</code> to <code>.env.local</code> and add your Supabase project URL and publishable/anon key.</p><div className="status">The app is ready for Vercel environment variables.</div></section> }
 export default App
