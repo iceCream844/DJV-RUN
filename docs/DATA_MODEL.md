@@ -69,6 +69,15 @@ Do not infer consent from an OCR checkbox unless the source is sufficiently clea
 - `created_at`
 - `updated_at`
 
+### `event_registrations`
+- `id` UUID primary key
+- `event_id` foreign key to `events`
+- `member_id` foreign key to `members`
+- `status` (`REGISTERED`, `CANCELLED`)
+- `created_at`
+
+One member can register once per event. The administrator can view registered active members for the next upcoming event.
+
 Use a separate review/exception status if required. Do not overload one status column with unrelated concepts.
 
 ### `uploaded_documents`

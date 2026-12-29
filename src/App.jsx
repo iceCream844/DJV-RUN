@@ -36,7 +36,7 @@ function AdminApp({ session }) {
   async function signIn(event) { event.preventDefault(); setBusy(true); setMessage(''); const { error } = await supabase.auth.signInWithPassword({ email, password }); setBusy(false); setMessage(error ? error.message : 'Signed in.') }
   async function signOut() { await supabase.auth.signOut() }
   if (!session) return <Shell><section className="card auth-card"><p className="eyebrow">Administrator access</p><h1>Welcome back</h1><p>Sign in with the administrator account configured in Supabase Auth.</p><form onSubmit={signIn}><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label><button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form>{message && <p className="message">{message}</p>}</section></Shell>
-  return <Shell><section className="card hero"><div><p className="eyebrow">Admin dashboard</p><h1>DJV Run Club records</h1><p>Create members and schedule new run-club events. Members upload their own Strava screenshots from the member page.</p></div><button className="secondary" onClick={signOut}>Sign out</button></section><div className="grid"><Metric label="Active members" value={dashboard.members ?? '…'} detail="Current active members" /><Metric label="Club activities" value={dashboard.activities ?? '…'} detail="Saved running records" /><Metric label="Next event" value={dashboard.nextEvent ? dashboard.nextEvent.name : 'None'} detail={dashboard.nextEvent ? `${dashboard.nextEvent.event_date} · ${dashboard.nextEvent.venue}` : 'No upcoming event'} /></div>{dashboard.error && <p className="message">Dashboard data error: {dashboard.error}</p>}<ManualMemberForm session={session} onCreated={() => setRefreshToken((value) => value + 1)} /><EventForm session={session} onCreated={() => setRefreshToken((value) => value + 1)} /></Shell>
+  return <Shell><section className="card hero"><div><p className="eyebrow">Admin dashboard</p><h1>DJV Run Club records</h1><p>Create members and schedule new run-club events. Members upload their own Strava screenshots from the member page.</p></div><button className="secondary" onClick={signOut}>Sign out</button></section><div className="grid"><Metric label="Active members" value={dashboard.members ?? '…'} detail="Current active members" /><Metric label="Club activities" value={dashboard.activities ?? '…'} detail="Saved running records" /><Metric label="Next event" value={dashboard.nextEvent ? dashboard.nextEvent.name : 'None'} detail={dashboard.nextEvent ? `${dashboard.nextEvent.event_date} · ${dashboard.nextEvent.venue}` : 'No upcoming event'} /></div>{dashboard.error && <p className="message">Dashboard data error: {dashboard.error}</p>}<ManualMemberForm session={session} onCreated={() => setRefreshToken((value) => value + 1)} /><EventForm session={session} onCreated={() => setRefreshToken((value) => value + 1)} /><EventParticipants refreshToken={refreshToken} /></Shell>
 }
 
 function ManualMemberForm({ session, onCreated }) {
@@ -64,13 +64,51 @@ function EventForm({ session, onCreated }) {
   return <section className="card import-card"><p className="eyebrow">Run event</p><h2>Hold a new run-club event</h2><p>Add the next venue and schedule so members can see it on their dashboard.</p><form onSubmit={createEvent}><label>Event name<input value={form.name} onChange={(event) => update('name', event.target.value)} placeholder="Saturday Morning Run" required /></label><label>Venue<input value={form.venue} onChange={(event) => update('venue', event.target.value)} placeholder="DJV Park" required /></label><div className="form-row"><label>Date<input type="date" value={form.event_date} onChange={(event) => update('event_date', event.target.value)} required /></label><label>Start time<input type="time" value={form.start_time} onChange={(event) => update('start_time', event.target.value)} required /></label></div><div className="form-row"><label>End time <span className="small-note">optional</span><input type="time" value={form.end_time} onChange={(event) => update('end_time', event.target.value)} /></label><label>Distance (km) <span className="small-note">optional</span><input type="number" min="0" step="0.1" value={form.expected_distance_meters} onChange={(event) => update('expected_distance_meters', event.target.value)} /></label></div><button disabled={busy}>{busy ? 'Creating…' : 'Create run event'}</button></form>{message && <p className="message">{message}</p>}<p className="small-note">Signed in as {session.user.email}. Event times use the club database timezone.</p></section>
 }
 
+function EventParticipants({ refreshToken }) {
+  const [event, setEvent] = useState(null); const [participants, setParticipants] = useState([]); const [message, setMessage] = useState(''); const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    let cancelled = false
+    async function loadParticipants() {
+      setLoading(true); setMessage('')
+      const eventResult = await supabase.from('events').select('id,name,event_date,venue').eq('status', 'UPCOMING').order('event_date', { ascending: true }).order('start_time', { ascending: true }).limit(1).maybeSingle()
+      if (eventResult.error) { if (!cancelled) setMessage(eventResult.error.message); setLoading(false); return }
+      if (!eventResult.data) { if (!cancelled) { setEvent(null); setParticipants([]); setLoading(false) }; return }
+      const registrationResult = await supabase.from('event_registrations').select('id,member_id,status,created_at').eq('event_id', eventResult.data.id).eq('status', 'REGISTERED').order('created_at', { ascending: true })
+      if (registrationResult.error) { if (!cancelled) setMessage(registrationResult.error.message); setLoading(false); return }
+      const memberIds = registrationResult.data.map((registration) => registration.member_id)
+      const memberResult = memberIds.length ? await supabase.from('members').select('id,full_name,email').in('id', memberIds) : { data: [], error: null }
+      if (memberResult.error) { if (!cancelled) setMessage(memberResult.error.message); setLoading(false); return }
+      const membersById = new Map(memberResult.data.map((member) => [member.id, member]))
+      if (!cancelled) { setEvent(eventResult.data); setParticipants(registrationResult.data.map((registration) => ({ ...registration, member: membersById.get(registration.member_id) })).filter((registration) => registration.member)); setLoading(false) }
+    }
+    loadParticipants()
+    return () => { cancelled = true }
+  }, [refreshToken])
+  return <section className="card import-card"><p className="eyebrow">Attendance</p><h2>Participants for the next run</h2>{loading ? <p className="small-note">Loading participants…</p> : event ? <><p className="small-note">{event.name} · {event.event_date} · {event.venue}</p>{participants.length ? <ul className="participant-list">{participants.map((registration) => <li key={registration.id}><strong>{registration.member.full_name}</strong><span>{registration.member.email}</span></li>)}</ul> : <p className="small-note">No members have registered yet.</p>}</> : <p className="small-note">Create an upcoming event to see its participants here.</p>}{message && <p className="message">{message}</p>}</section>
+}
+
 function MemberApp({ session }) {
   const [email, setEmail] = useState(''); const [entered, setEntered] = useState(false)
   if (!entered) return <main className="member-page"><div className="member-shell"><MemberHeader /><section className="member-card member-access"><p className="member-kicker">DJV RUN CLUB</p><h1>Welcome, runner.</h1><p>Enter your email to open your family member dashboard.</p><form onSubmit={(event) => { event.preventDefault(); setEntered(true) }}><label htmlFor="member-email">Email address</label><input id="member-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required /><button>Open my dashboard</button></form><p className="member-admin-link">Administrator? <a href="/admin">Open admin sign in</a></p></section><MemberFooter /></div></main>
   return <MemberDashboard email={email} session={session} onBack={() => setEntered(false)} />
 }
 
-function MemberDashboard({ email, session, onBack }) { return <main className="member-page"><div className="member-shell"><MemberHeader /><div className="member-greeting"><div><p className="member-kicker">YOUR RUNNING OVERVIEW</p><h1>Good evening, {email.split('@')[0]}</h1></div><span className="member-badge">Member</span></div><div className="member-stat-grid"><MemberStat label="Average pace" value="—" detail="min/km" /><MemberStat label="This month" value="—" detail="Participations" /><MemberStat label="Total runs" value="—" detail="Since joining" /><MemberStat label="Total distance" value="—" detail="Kilometres" /></div><MemberActivityUpload email={email} session={session} /><NextEventCard email={email} session={session} /><section className="member-card"><div className="section-heading"><h2>DJV Leaderboard</h2></div><p className="muted">Leaderboard results will appear after running activity is recorded.</p><div className="empty-leaderboard">No activity records yet.</div></section><button className="member-signout" onClick={onBack}>Use another email</button><MemberFooter /></div></main> }
+function MemberDashboard({ email, session, onBack }) {
+  const [memberName, setMemberName] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    async function loadMemberName() {
+      const current = await supabase.auth.getSession()
+      if (!current.data.session) { const signedIn = await supabase.auth.signInAnonymously(); if (signedIn.error) return }
+      const result = await supabase.rpc('get_member_profile_by_email', { p_email: email })
+      if (!cancelled && !result.error && result.data?.full_name) setMemberName(result.data.full_name)
+    }
+    loadMemberName()
+    return () => { cancelled = true }
+  }, [email, session])
+  const displayName = memberName || email.split('@')[0]
+  return <main className="member-page"><div className="member-shell"><MemberHeader /><div className="member-greeting"><div><p className="member-kicker">YOUR RUNNING OVERVIEW</p><h1>Good evening, {displayName}</h1></div><span className="member-badge">Member</span></div><div className="member-stat-grid"><MemberStat label="Average pace" value="—" detail="min/km" /><MemberStat label="This month" value="—" detail="Participations" /><MemberStat label="Total runs" value="—" detail="Since joining" /><MemberStat label="Total distance" value="—" detail="Kilometres" /></div><MemberActivityUpload email={email} session={session} /><NextEventCard email={email} session={session} /><section className="member-card"><div className="section-heading"><h2>DJV Leaderboard</h2></div><p className="muted">Leaderboard results will appear after running activity is recorded.</p><div className="empty-leaderboard">No activity records yet.</div></section><button className="member-signout" onClick={onBack}>Use another email</button><MemberFooter /></div></main>
+}
 
 function NextEventCard({ email }) {
   const [event, setEvent] = useState(null); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false)
