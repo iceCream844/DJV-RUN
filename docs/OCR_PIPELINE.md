@@ -13,7 +13,7 @@ Registration processing runs in the administrator's browser. Members process and
 
 Check current library versions, browser compatibility and licensing before adding dependencies.
 
-## 3. Registration PDF pipeline
+## 3. Registration PDF pipeline (optional legacy tool)
 1. Validate file type and size.
 2. Load the PDF safely.
 3. Inspect page count and available form fields.

@@ -5,7 +5,7 @@ An internal, admin-operated web application for managing DJV Run Club membership
 ## Product principles
 - Members do not have application accounts.
 - The administrator manages membership and events.
-- Registration PDFs are extracted and reviewed before member creation.
+- Admins create members manually with name and email.
 - Members upload Strava activity screenshots from the normal member page; no Strava API or OAuth is used.
 - Browser-based processing is preferred to avoid a dedicated OCR server.
 - Running records are automatically classified as personal or club activities when the evidence is sufficiently clear.
@@ -49,7 +49,7 @@ The exact scripts depend on the existing `package.json`. Do not claim a command 
 The first version includes a family-use member dashboard at `/` with email-only convenience entry, an administrator
 sign-in at `/admin`, Supabase Auth and the initial database/storage migration. The email entry is not identity
 verification and is intentionally limited to this in-house prototype. Member, event, OCR and activity workflows are
-The admin dashboard includes browser-side registration PDF import (native text/form extraction first, Tesseract OCR fallback) and review-before-save member creation. Members upload Strava screenshots from `/`; the browser rejects non-running activities such as `Ride`, and a constrained Supabase RPC stores valid runs and matches them to an event time window. Admins can directly correct records through Supabase tools. Anonymous Auth must be enabled for the member upload session. After creating the first Supabase Auth user, insert that user's UUID into
+The admin dashboard includes a manual member-creation form. Members upload Strava screenshots from `/`; the browser rejects non-running activities such as `Ride`, and a constrained Supabase RPC stores valid runs and matches them to an event time window. Admins can directly correct records through Supabase tools. Anonymous Auth must be enabled for the member upload session. After creating the first Supabase Auth user, insert that user's UUID into
 `public.admin_users` before using the protected admin data tables.
 
 ## Environment variables
