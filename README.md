@@ -49,7 +49,7 @@ The exact scripts depend on the existing `package.json`. Do not claim a command 
 The first version includes a family-use member dashboard at `/` with email-only convenience entry, an administrator
 sign-in at `/admin`, Supabase Auth and the initial database/storage migration. The email entry is not identity
 verification and is intentionally limited to this in-house prototype. Member, event, OCR and activity workflows are
-still being implemented. After creating the first Supabase Auth user, insert that user's UUID into
+The admin dashboard now includes browser-side registration PDF import (native text/form extraction first, Tesseract OCR fallback), review-before-save member creation, and Strava screenshot OCR. Non-running activities such as `Ride` are excluded from running statistics. Running activities can be assigned to a member and matched to an event time window before saving. After creating the first Supabase Auth user, insert that user's UUID into
 `public.admin_users` before using the protected admin data tables.
 
 ## Environment variables
